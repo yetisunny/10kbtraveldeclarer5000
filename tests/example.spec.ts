@@ -19,6 +19,34 @@ async function holdBrowserOpenUntilEnter(page: Page) {
   await page.pause();
 }
 
+/** Recorder often duplicates the trigger click and uses `#cdk-overlay-N` (N changes). Open once, then click "Fiets" inside the open menu only. */
+async function selectCategoryFiets(page: Page) {
+  const trigger = page.getByRole("button", { name: /Kies een categorie/i });
+  await trigger.click();
+
+  const inOpenListbox = page
+    .getByRole("listbox")
+    .last()
+    .getByRole("option", { name: /Fiets/i });
+
+  const inCdk = page
+    .locator(".cdk-overlay-container")
+    .filter({ has: page.getByRole("option", { name: /Fiets/i }) })
+    .getByRole("option", { name: /Fiets/i })
+    .first();
+
+  const inPrime = page
+    .locator("p-dropdown-menu-item")
+    .filter({ hasText: /\bFiets\b/i });
+
+  const choice = inOpenListbox.or(inCdk).or(inPrime).first();
+  await expect(choice).toBeVisible({ timeout: 15_000 });
+  await choice.scrollIntoViewIfNeeded();
+  await choice.click();
+
+  await expect(trigger).toContainText("Fiets", { timeout: 10_000 });
+}
+
 test("open app, fill login, submit", async ({ page }) => {
   if (keepBrowserOpen) {
     test.setTimeout(0);
@@ -57,13 +85,8 @@ test("open app, fill login, submit", async ({ page }) => {
 
   await page.locator("a").filter({ hasText: "Declaraties" }).click();
   await page.getByRole("button", { name: "Nieuw" }).click();
-  // Category: open Material select, then click an option inside the CDK overlay (not #cdk-overlay-N).
-  await page.getByRole("button", { name: "Kies een categorie..." }).click();
-  const categoryPanel = page.locator(".cdk-overlay-container");
-  await expect(categoryPanel.getByRole("option").first()).toBeVisible({
-    timeout: 10_000,
-  });
-  await categoryPanel.getByRole("option", { name: /^Fiets$/i }).click();
+  await selectCategoryFiets(page);
+
   await page
     .getByRole("textbox", { name: "Beschrijf de declaratie..." })
     .fill("Fiets");
